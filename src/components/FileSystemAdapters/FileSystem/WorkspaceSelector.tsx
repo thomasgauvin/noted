@@ -1,19 +1,28 @@
 import { useEffect, useState } from "react";
-import DirectoryNode, { createDirectoryNode } from "../../../models/DirectoryNode";
+import DirectoryNode, { createDirectoryNode, createDirectoryNodeFromElectron, createDirectoryNodeFromGoogleDrive } from "../../../models/DirectoryNode";
 import { Button } from "../../ui/Button";
 import * as Separator from '@radix-ui/react-separator';
+import { GoogleDriveClient } from "../../../services/GoogleDriveClient";
 
 export function WorkspaceSelector({
     setSelectedDirectory
   }: {
-    setSelectedDirectory: (node: DirectoryNode) => void;
+    setSelectedDirectory: (node: DirectoryNode | null) => void;
 }){
     const [isSupported, setIsSupported] = useState(false);
+    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
     const handleDirectorySelect = async () => {
         try {
-          //@ts-expect-error
-          const directoryHandle = await window.showDirectoryPicker();
+          if (window.noted) {
+            const directory = await window.noted.fs.selectDirectory();
+            if (!directory) return;
+
+            setSelectedDirectory(createDirectoryNodeFromElectron(directory));
+            return;
+          }
+
+          const directoryHandle = await window.showDirectoryPicker?.();
           if(!directoryHandle) return;
 
           setSelectedDirectory(
@@ -40,8 +49,27 @@ export function WorkspaceSelector({
       setSelectedDirectory(emptyBrowserDirectory);
     }
 
+    const handleGoogleDriveSelect = async () => {
+      if (!googleClientId) return;
+
+      try {
+        const client = await GoogleDriveClient.authenticate(googleClientId);
+        const rootFolder = await client.getOrCreateRootFolder();
+        setSelectedDirectory(
+          await createDirectoryNodeFromGoogleDrive(client, rootFolder)
+        );
+      } catch (error) {
+        console.error("Error connecting Google Drive:", error);
+        if (window.noted) {
+          window.noted.dialog.showError("Could not connect Google Drive.");
+        } else {
+          alert("Could not connect Google Drive.");
+        }
+      }
+    };
+
     useEffect(() => {
-        setIsSupported(typeof showDirectoryPicker === 'function');
+        setIsSupported(Boolean(window.noted) || typeof window.showDirectoryPicker === 'function');
     }, []);
 
     return (
@@ -63,10 +91,10 @@ export function WorkspaceSelector({
 
               <div>
                 <h3 className="font-semibold leading-none tracking-tight">
-                  Save location
+                  Open workspace
                 </h3>
                 <p className="text-sm text-muted-foreground">
-                  Select a location to save your notes
+                  Choose where your notes should live.
                 </p>
               </div>
             </div>
@@ -78,7 +106,17 @@ export function WorkspaceSelector({
                       onClick={handleDirectorySelect}
                       className="rounded w-full "
                     >
-                      Local folder
+                      Local workspace
+                    </Button>
+                  </div>
+                  <div className="mt-2">
+                    <Button
+                      onClick={handleGoogleDriveSelect}
+                      className="rounded w-full hover:border-zinc-200 bg-zinc-100 hover:bg-zinc-200 text-zinc-900"
+                      disabled={!googleClientId}
+                      title={googleClientId ? undefined : "Set VITE_GOOGLE_CLIENT_ID to enable Google Drive"}
+                    >
+                      Google Drive
                     </Button>
                   </div>
                   <div className="mt-2">

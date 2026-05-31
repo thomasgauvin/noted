@@ -3,27 +3,31 @@ import DirectoryNode from "../../models/DirectoryNode";
 import { RemirrorComponent } from "./RemirrorComponent";
 import { useDebouncedCallback } from "use-debounce";
 import TextareaAutosize from 'react-textarea-autosize';
-import { useCommands } from "@remirror/react";
 
 export const FileEditor = ({
   selectedFile,
   setSelectedFile,
 }: {
   selectedFile: DirectoryNode | undefined;
-  setSelectedFile: (file: DirectoryNode | undefined) => Promise<void> | undefined;
+  setSelectedFile: (file: DirectoryNode | null) => Promise<void> | undefined;
 }) => {
 
   const [title, setTitle] = useState(selectedFile?.getName() || "Untitled");
   const [shouldFocus, setShouldFocus] = useState(false);
 
   const debouncedChangeFileName = useDebouncedCallback(
-    async ({ value }) => {
-      console.log('debounced callback')
-      await selectedFile?.renameFile(value);
-      setSelectedFile(selectedFile?.getCopy()); //force a rerender of the file system
+    async ({ value, fileRef }: { value: string; fileRef: DirectoryNode }) => {
+      await fileRef.renameFile(value);
+      setSelectedFile(fileRef.getCopy()); //force a rerender of the file system
     },
     700
   );
+
+  useEffect(() => {
+    return () => {
+      debouncedChangeFileName.cancel();
+    };
+  }, [debouncedChangeFileName, selectedFile?.getId()]);
 
   useEffect(() => {
     setTitle(selectedFile?.getName() || "Untitled");
@@ -36,7 +40,7 @@ export const FileEditor = ({
 
     if (selectedFile) {
       try {
-        debouncedChangeFileName({ value: e.currentTarget.value });
+        debouncedChangeFileName({ value: e.currentTarget.value, fileRef: selectedFile });
       } catch (error) {
         console.error(error);
       }

@@ -46,7 +46,7 @@ export const RemirrorCustomToolbar = ({}: {}) => {
     }}
     >
       <div className="flex justify-center items-center ">
-        <Menubar.Root className="border overflow-hidden inline-flex flex-shrink-0 bg-white rounded-full shadow-lg">
+        <Menubar.Root className="overflow-hidden inline-flex flex-shrink-0 bg-white rounded-md shadow-[0_12px_32px_-16px_rgba(0,0,0,0.45),0_1px_0_rgba(0,0,0,0.06)] outline outline-1 outline-black/10">
           <Menubar.Menu>
             <Menubar.Trigger className="select-none">
               <RemirrorCustomToolbarHeadingButton />

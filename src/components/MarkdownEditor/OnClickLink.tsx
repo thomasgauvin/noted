@@ -1,4 +1,4 @@
-import { FC, PropsWithChildren, useCallback } from "react";
+import { useCallback } from "react";
 
 import { useExtensionEvent } from "@remirror/react";
 import DirectoryNode from "../../models/DirectoryNode";
@@ -22,7 +22,11 @@ export const OnClickLink = ({
       const url = new URL(urlWithHttps);
       if (!url.host.startsWith(".")) {
         //open in new tab
-        window.open(urlWithHttps, "_blank"); // Open the link in a new tab or window
+        if (window.noted) {
+          window.noted.shell.openExternal(urlWithHttps);
+        } else {
+          window.open(urlWithHttps, "_blank"); // Open the link in a new tab or window
+        }
         return true;
       }
       const filePath = decodeURI(urlWithoutProtocol);
@@ -30,7 +34,7 @@ export const OnClickLink = ({
         selectedFile.findNodeByRelativePath(filePath)?.getCopy() ?? selectedFile
       );
       return true;
-    }, [])
+    }, [selectedFile, setSelectedFile])
   );
 
   return <></>;
