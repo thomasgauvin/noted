@@ -1,19 +1,26 @@
 import { useEffect, useState } from "react";
-import DirectoryNode, { createDirectoryNode } from "../../../models/DirectoryNode";
+import DirectoryNode, { createDirectoryNode, createDirectoryNodeFromElectron } from "../../../models/DirectoryNode";
 import { Button } from "../../ui/Button";
 import * as Separator from '@radix-ui/react-separator';
 
 export function WorkspaceSelector({
     setSelectedDirectory
   }: {
-    setSelectedDirectory: (node: DirectoryNode) => void;
+    setSelectedDirectory: (node: DirectoryNode | null) => void;
 }){
     const [isSupported, setIsSupported] = useState(false);
 
     const handleDirectorySelect = async () => {
         try {
-          //@ts-expect-error
-          const directoryHandle = await window.showDirectoryPicker();
+          if (window.noted) {
+            const directory = await window.noted.fs.selectDirectory();
+            if (!directory) return;
+
+            setSelectedDirectory(createDirectoryNodeFromElectron(directory));
+            return;
+          }
+
+          const directoryHandle = await window.showDirectoryPicker?.();
           if(!directoryHandle) return;
 
           setSelectedDirectory(
@@ -41,7 +48,7 @@ export function WorkspaceSelector({
     }
 
     useEffect(() => {
-        setIsSupported(typeof showDirectoryPicker === 'function');
+        setIsSupported(Boolean(window.noted) || typeof window.showDirectoryPicker === 'function');
     }, []);
 
     return (

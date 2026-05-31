@@ -12,45 +12,45 @@ const RightClickMenu = ({ onCreateFile, onCreateFolder, onDelete, onRename }:
     <ContextMenu.Portal
     >
       <ContextMenu.Content
-        className={`min-w-[220px] bg-white rounded-md overflow-hidden p-[5px] z-40
+        className={`min-w-[220px] bg-white rounded-md overflow-hidden p-1 z-40
         shadow-[0px_10px_38px_-10px_rgba(22,_23,_24,_0.35),_0px_10px_20px_-15px_rgba(22,_23,_24,_0.2)]`}
 
       > 
         {
           onCreateFile && (
             <ContextMenu.Item
-              className={`text-sm leading-none rounded-md cursor-pointer
-                flex items-center h-[25px] px-[5px] relative select-none outline-none 
+              className={`text-sm leading-none rounded cursor-pointer
+                flex items-center justify-between h-7 px-2 relative select-none outline-none 
                 data-[disabled]:pointer-events-none 
                 data-[highlighted]:bg-zinc-100`}
               onClick={() => {
                 onCreateFile();
               }}
             >
-              <FilePlus size={14} className="mr-[8px]" />
-              <div>Create note</div>
+              <div className="flex items-center"><FilePlus size={14} className="mr-2" />Create note</div>
+              <span className="text-[11px] text-zinc-400">⌘N</span>
             </ContextMenu.Item>
           )
         }
         {
           onCreateFolder && (
             <ContextMenu.Item
-              className={`text-sm leading-none rounded-md cursor-pointer
-                flex items-center h-[25px] px-[5px] relative select-none outline-none 
+              className={`text-sm leading-none rounded cursor-pointer
+                flex items-center justify-between h-7 px-2 relative select-none outline-none 
                 data-[disabled]:pointer-events-none 
                 data-[highlighted]:bg-zinc-100`}
               onClick={() => {
                 onCreateFolder();
               }}
             >
-              <FolderPlus size={14} className="mr-[8px]" />
-              <div>Create folder</div>
+              <div className="flex items-center"><FolderPlus size={14} className="mr-2" />Create folder</div>
+              <span className="text-[11px] text-zinc-400">⇧⌘N</span>
             </ContextMenu.Item>
           )
         }
         <ContextMenu.Item
-          className={`text-sm leading-none rounded-md cursor-pointer
-            flex items-center h-[25px] px-[5px] relative select-none outline-none 
+          className={`text-sm leading-none rounded cursor-pointer
+            flex items-center h-7 px-2 relative select-none outline-none 
             data-[disabled]:pointer-events-none 
             cursor-pointer
             data-[highlighted]:bg-zinc-100`}
@@ -58,19 +58,20 @@ const RightClickMenu = ({ onCreateFile, onCreateFolder, onDelete, onRename }:
             onRename();
           }}
         >
-          <FolderPen size={14} className="mr-[8px]" />
+          <FolderPen size={14} className="mr-2" />
           <div>Rename</div>
         </ContextMenu.Item>
+        <ContextMenu.Separator className="h-px bg-zinc-100 my-1" />
         <ContextMenu.Item
-          className={`text-sm leading-none rounded-md cursor-pointer
-            flex items-center h-[25px] px-[5px] relative select-none outline-none 
+          className={`text-sm leading-none rounded cursor-pointer text-red-600
+            flex items-center h-7 px-2 relative select-none outline-none 
             data-[disabled]:pointer-events-none 
-            data-[highlighted]:bg-zinc-100`}
+            data-[highlighted]:bg-red-50`}
           onClick={() => {
             onDelete();
           }}
         >
-          <Trash size={14} className="mr-[8px]" />
+          <Trash size={14} className="mr-2" />
           <div>Delete</div>
         </ContextMenu.Item>
       </ContextMenu.Content>

@@ -24,6 +24,20 @@ npm run dev
 
 Select a local folder to save your notes, then start writing.
 
+## Desktop App
+
+Run the Electron app in development:
+
+```bash
+npm run electron:dev
+```
+
+Build the web app and package the Electron app:
+
+```bash
+npm run electron:build
+```
+
 ## Browser Support
 
 Requires Chrome, Edge, or Opera (desktop versions). Uses the [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_Access_API).
