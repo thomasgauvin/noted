@@ -1,78 +1,41 @@
-import DirectoryNode, { createDirectoryNode } from "../../../models/DirectoryNode";
 import { Button } from "../../ui/Button";
-import * as Separator from "@radix-ui/react-separator";
+import { FilePlus, FolderOpen, PanelLeftOpen } from "lucide-react";
 
 export function GettingStartedHelper({
-  selectedFile,
-  selectedDirectory,
-  setSelectedDirectory
+  onCreateNote,
+  onOpenWorkspace,
 }: {
-  selectedFile: DirectoryNode | null;
-  selectedDirectory: DirectoryNode | null;
-  setSelectedDirectory: (node: DirectoryNode | null) => void;
+  onCreateNote: () => void;
+  onOpenWorkspace: () => void;
 }) {
-
-  const handleDirectorySelect = async () => {
-    try {
-      //@ts-expect-error
-      const directoryHandle = await window.showDirectoryPicker();
-      if (!directoryHandle) return;
-
-      setSelectedDirectory(
-        await createDirectoryNode(directoryHandle, undefined)
-      );
-    } catch (error) {
-      console.error("Error selecting directory:", error);
-    }
-  };
-
   return (
-    <div
-      className="z-20 flex fixed top-[50%] left-[50%]
-    transform translate-x-[-10%] translate-y-[-35%]
-    "
-    >
-      <div className="bg-white rounded shadow-md">
-        <div className="mx-8 mt-8 mb-4">
-          <div className="flex flex-col space-y-1.5 ">
-            <div className="text-center ">
-              <h1 className="font-semibold text-lg leading-none tracking-tight mb-0.5">
-                Paginary
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                A local-first open-source note taking app.
-              </p>
-            </div>
-            <div className="my-2">
-              <Separator.Root className="bg-zinc-200 data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full my-[15px]" />
-            </div>
-
-            <div className="text-center">
-              <div className="mb-2">
-                <Button variant={"outline"} className="rounded w-full">
-                  Create a new note
-                </Button>
-              </div>
-
-                  <div className="">
-                    <Button
-                      variant={"link"}
-                      className="rounded w-full font-normal "
-                    >
-                      Select a location to save your notes
-                    </Button>
-                  </div>
-                  <div className="">
-                    <Button
-                      variant={"link"}
-                      className="rounded w-full font-normal"
-                      onClick={handleDirectorySelect}
-                    >
-                      Open an existing folder
-                    </Button>
-                  </div>
-            </div>
-          </div>
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-8">
+      <div className="pointer-events-auto w-full max-w-md rounded-lg bg-white/95 p-6 text-center shadow-[0_18px_50px_-36px_rgba(0,0,0,0.45),0_1px_0_rgba(0,0,0,0.05)] outline outline-1 outline-black/10 backdrop-blur">
+        <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-md bg-zinc-100 text-zinc-500">
+          <PanelLeftOpen size={22} />
+        </div>
+        <h1 className="text-lg font-semibold tracking-[-0.01em] text-zinc-950">
+          No note selected
+        </h1>
+        <p className="mx-auto mt-1.5 max-w-sm text-sm leading-5 text-zinc-500">
+          Pick a note from the sidebar, create a new one in this workspace, or open a different folder.
+        </p>
+        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+          <Button onClick={onCreateNote} className="h-9 gap-2 rounded-md">
+            <FilePlus size={16} />
+            New note
+          </Button>
+          <Button
+            onClick={onOpenWorkspace}
+            className="h-9 gap-2 rounded-md"
+            variant="outline"
+          >
+            <FolderOpen size={16} />
+            Open folder
+          </Button>
+        </div>
+        <div className="mt-4 rounded-md bg-zinc-50 px-3 py-2 text-left text-xs leading-5 text-zinc-500 outline outline-1 outline-black/5">
+          <span className="font-medium text-zinc-700">Tip:</span> Use Cmd+N for a new note, Cmd+O to open a folder, and Cmd+B to toggle the sidebar.
         </div>
       </div>
     </div>

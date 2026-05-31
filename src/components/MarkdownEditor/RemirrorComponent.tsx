@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useHelpers, useKeymap } from "@remirror/react";
 import { RemirrorMarkdownEditor } from "./RemirrorMarkdownEditor";
 import DirectoryNode from "../../models/DirectoryNode";
@@ -45,7 +45,7 @@ export const RemirrorComponent = ({
   setShouldFocus
 }: {
   selectedFile: DirectoryNode;
-  setSelectedFile: (file: DirectoryNode) => void;
+  setSelectedFile: (file: DirectoryNode | null) => void;
   shouldFocus: boolean;
   setShouldFocus: (shouldFocus: boolean) => void;
 }) => {
@@ -55,6 +55,12 @@ export const RemirrorComponent = ({
     // delay in ms
     500
   );
+
+  useEffect(() => {
+    return () => {
+      debouncedPersistMarkdown.flush();
+    };
+  }, [debouncedPersistMarkdown]);
 
   const handleMarkdownChange = (markdown: string) => {
     const updatedFile = selectedFile?.updateFileContent(markdown).getCopy();
@@ -90,6 +96,26 @@ export const RemirrorComponent = ({
             alt: file.name, // You may adjust this based on your file naming requirements
             title: file.name, // You may adjust this based on your file naming requirements
           };
+
+          if (selectedFile.parent?.electronPath) {
+            try {
+              const bytes = await file.arrayBuffer();
+              const imageUrl = await window.noted?.fs.writeBinaryFile(
+                selectedFile.parent.electronPath,
+                file.name,
+                bytes
+              );
+
+              if (imageUrl) {
+                imageAttributes.src = imageUrl;
+                selectedFile.replacedImages[imageUrl] = "./" + file.name;
+              }
+            } catch (e) {
+              console.error(e);
+            }
+
+            return imageAttributes;
+          }
 
           // Check if the parent directory handle exists
           if (selectedFile.parent?.directoryHandle) {

@@ -17,6 +17,7 @@ const ResizableSidebar = ({
   hidden?: boolean,
   style?: React.CSSProperties
 }) => {
+  void width;
   //resizing sidebar
   const isResized = useRef(false);
 
@@ -54,7 +55,7 @@ const ResizableSidebar = ({
         onMouseDown={() => {
           isResized.current = true;
         }}
-        className="w-0 pl-[3px] bg-zinc-50 cursor-col-resize "
+        className="w-2 -ml-1 cursor-col-resize bg-transparent transition-colors duration-150 ease-out hover:bg-zinc-200/70"
       ></div>
     </div>
   );

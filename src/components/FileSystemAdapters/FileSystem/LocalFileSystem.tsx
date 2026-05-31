@@ -2,24 +2,22 @@
 // and pass them down to the Folder component. The Folder component is then responsible for rendering
 // and calling them
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useState } from "react";
 import DirectoryNode, {
   createDirectoryNode,
 } from "../../../models/DirectoryNode";
 import { FileSystemItem } from "./FileSystemItem";
-import { FilePlus, FolderPlus, LucideFile, LucideFilePlus, LucideFolderPlus, X } from "lucide-react";
-import { set } from "remirror";
-import { Button } from "../../ui/Button";
+import { FilePlus, FolderPlus, X } from "lucide-react";
 
 //sample react function
 export const LocalFileSystem = ({
   selectedDirectory, //rootDirectory
-  setSelectedDirectory,
   selectedFile,
   setSelectedFile,
   hidden,
   setPanelIsOpen,
   panelIsOpen,
+  onStatus,
 }: {
   selectedDirectory: DirectoryNode | null;
   setSelectedDirectory: (directory: DirectoryNode | null) => void;
@@ -28,9 +26,19 @@ export const LocalFileSystem = ({
   hidden: boolean | null;
   setPanelIsOpen: (isOpen: boolean) => void;
   panelIsOpen: boolean;
+  onStatus?: (message: string) => void;
 }) => {
 
   const [forceRerenderCounter, setForceRerenderCounter] = useState(0);
+
+  const showError = async (message: string) => {
+    if (window.noted) {
+      await window.noted.dialog.showError(message);
+      return;
+    }
+
+    alert(message);
+  };
 
   useEffect(() => {
     const fetchEntries = async () => {
@@ -69,6 +77,7 @@ export const LocalFileSystem = ({
 
   const handleDeleteFile = async (node: DirectoryNode) => {
     console.log("deleting file");
+    const nodeName = node.getName() || node.name;
     await node.delete();
 
     //determine if the selected file still exists, if it does, set the selected file to it (leave as is), otherwise set it to null
@@ -87,6 +96,7 @@ export const LocalFileSystem = ({
     }
 
     setForceRerenderCounter(forceRerenderCounter + 1);
+    onStatus?.(`Deleted ${nodeName}`);
   };
 
   const createFileHandlingDuplicates = async (parent: DirectoryNode) => {
@@ -98,7 +108,8 @@ export const LocalFileSystem = ({
         const node = await parent.createFile(
           counter === 0 ? "Untitled.md" : `Untitled (${counter}).md`
         );
-        setSelectedFile(node);
+        setSelectedFile(node || null);
+        onStatus?.("Created note");
         return;
       } catch (error) {
         counter++;
@@ -114,11 +125,11 @@ export const LocalFileSystem = ({
     console.log("creating file");
 
     try {
-      createFileHandlingDuplicates(parent);
+      await createFileHandlingDuplicates(parent);
     } catch (error) {
       console.error("Error creating file:", error);
-      alert(
-        "Error creating file, too many conflicts when trying to create the file."
+      showError(
+        "Could not create the note because too many files conflict."
       );
     }
 
@@ -133,7 +144,8 @@ export const LocalFileSystem = ({
         const node = await parent.createFolder(
           counter === 0 ? "Untitled Folder" : `Untitled Folder (${counter})`
         );
-        setSelectedFile(node);
+        setSelectedFile(node || null);
+        onStatus?.("Created folder");
         return;
       } catch (error) {
         counter++;
@@ -147,33 +159,30 @@ export const LocalFileSystem = ({
 
   const handleCreateFolder = async (parent: DirectoryNode) => {
     try {
-      createFolderHandlingDuplicates(parent);
+      await createFolderHandlingDuplicates(parent);
     } catch (error) {
       console.error("Error creating folder:", error);
-      alert(
-        "Error creating folder, too many conflicts when trying to create the folder."
+      showError(
+        "Could not create the folder because too many folders conflict."
       );
     }
   };
 
-  const handleRenameFolder = async (node: DirectoryNode) => {
-    const newName = prompt("Enter new name for folder", node.name);
-    if (newName) {
+  const handleRenameFolder = async (node: DirectoryNode, newName: string) => {
+    if (newName && newName !== node.name) {
       await node.renameFolder(newName);
       setSelectedFile(selectedFile?.getCopy() || null);
       setForceRerenderCounter(forceRerenderCounter + 1);
+      onStatus?.("Renamed folder");
     }
   };
 
-  const handleRenameFile = async (node: DirectoryNode) => {
-    const newName = prompt(
-      "Enter new name for file",
-      node.getName() || node.name
-    );
-    if (newName) {
+  const handleRenameFile = async (node: DirectoryNode, newName: string) => {
+    if (newName && newName !== (node.getName() || node.name)) {
       await node.renameFile(newName);
       setSelectedFile(selectedFile?.getCopy() || null);
       setForceRerenderCounter(forceRerenderCounter + 1);
+      onStatus?.("Renamed note");
     }
   };
 
@@ -215,14 +224,14 @@ export const LocalFileSystem = ({
                   </div>
                 </>
               )}
-              <div className="overflow-hidden whitespace-nowrap overflow-ellipsis min-w-0">
+              <div className="overflow-hidden whitespace-nowrap overflow-ellipsis min-w-0 text-[13px] font-medium">
                 {selectedDirectory.getName()}
               </div>
             </div>
 
             <div className="flex flex-row">
               <div
-                className="flex items-center w-fit p-1  ml-0.5 hover:bg-zinc-300 text-zinc-400 hover:text-zinc-600 rounded cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center ml-0.5 hover:bg-zinc-200 text-zinc-400 hover:text-zinc-600 rounded cursor-pointer transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.96]"
                 onClick={(e) => {
                   handleCreateFile(selectedDirectory);
                   e.stopPropagation();
@@ -231,7 +240,7 @@ export const LocalFileSystem = ({
                 <FilePlus size={18} />
               </div>
               <div
-                className="flex items-center w-fit p-1 ml-0.5 hover:bg-zinc-300 text-zinc-400 hover:text-zinc-600 rounded cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center ml-0.5 hover:bg-zinc-200 text-zinc-400 hover:text-zinc-600 rounded cursor-pointer transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.96]"
                 onClick={(e) => {
                   handleCreateFolder(selectedDirectory);
                   e.stopPropagation();
@@ -259,6 +268,7 @@ export const LocalFileSystem = ({
               handleRenameFolder={handleRenameFolder}
               handleRenameFile={handleRenameFile}
               draggable={false}
+              onStatus={onStatus}
             />
           </div>
         </div>

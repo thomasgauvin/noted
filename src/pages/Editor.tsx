@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, createContext } from "react";
+import { useCallback, useEffect, useRef, useState, createContext } from "react";
 import { LocalFileSystem } from "../components/FileSystemAdapters/FileSystem/LocalFileSystem";
 import { FileEditor } from "../components/MarkdownEditor/FileEditor";
-import DirectoryNode from "../models/DirectoryNode";
+import DirectoryNode, {
+  createDirectoryNode,
+  createDirectoryNodeFromElectron,
+} from "../models/DirectoryNode";
 import { PanelLeftOpen, PanelLeftClose } from "lucide-react";
 import { WorkspaceSelector } from "../components/FileSystemAdapters/FileSystem/WorkspaceSelector";
 import ResizableSidebar from "../components/ui/ResizableSidebar";
@@ -21,12 +24,172 @@ export const EditorPage: React.FC = () => {
   const [panelIsOpen, setPanelIsOpen] = useState(true);
   const [minWidth, maxWidth, defaultWidth] = [250, 400, 300];
   const [width, setWidth] = useState(defaultWidth); 
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const selectionSequence = useRef(0);
+  const statusTimeoutRef = useRef<number | null>(null);
+  const isElectron = Boolean(window.noted);
 
-  const handleSetSelectedFile = async (node: DirectoryNode | null) => {
+  const showStatus = useCallback((message: string) => {
+    setStatusMessage(message);
+    if (statusTimeoutRef.current) {
+      window.clearTimeout(statusTimeoutRef.current);
+    }
+
+    statusTimeoutRef.current = window.setTimeout(() => {
+      setStatusMessage(null);
+    }, 2200);
+  }, []);
+
+  const setWidthAndPersist = useCallback(
+    (value: number | ((previousWidth: number) => number)) => {
+      setWidth((previousWidth) => {
+        const nextWidth =
+          typeof value === "function" ? value(previousWidth) : value;
+        window.noted?.settings.set("sidebarWidth", nextWidth);
+        return nextWidth;
+      });
+    },
+    []
+  );
+
+  const showError = useCallback(async (message: string) => {
+    if (window.noted) {
+      await window.noted.dialog.showError(message);
+      return;
+    }
+
+    alert(message);
+  }, []);
+
+  const handleSetSelectedFile = useCallback(async (node: DirectoryNode | null) => {
+    const sequence = ++selectionSequence.current;
     if (!node) return setSelectedFile(null);
     await node.loadFileContent();
-    setSelectedFile(node);
-  };
+    if (sequence === selectionSequence.current) {
+      setSelectedFile(node);
+    }
+  }, []);
+
+  const openWorkspace = useCallback(async () => {
+    try {
+      if (window.noted) {
+        const directory = await window.noted.fs.selectDirectory();
+        if (!directory) return;
+
+        setSelectedDirectory(createDirectoryNodeFromElectron(directory));
+        showStatus(`Opened ${directory.name}`);
+      } else {
+        const directoryHandle = await window.showDirectoryPicker?.();
+        if (!directoryHandle) return;
+
+        const directoryNode = await createDirectoryNode(directoryHandle);
+        setSelectedDirectory(directoryNode);
+        if (directoryNode) showStatus(`Opened ${directoryNode.getName()}`);
+      }
+
+      setSelectedFile(null);
+      setPanelIsOpen(true);
+    } catch (error) {
+      console.error("Error selecting directory:", error);
+      showError("Could not open that folder.");
+    }
+  }, [showError, showStatus]);
+
+  const getCommandTargetDirectory = useCallback(() => {
+    if (selectedFile?.isDirectory()) return selectedFile;
+    return selectedFile?.parent || selectedDirectory;
+  }, [selectedDirectory, selectedFile]);
+
+  const createNote = useCallback(async () => {
+    const parent = getCommandTargetDirectory();
+    if (!parent) {
+      await openWorkspace();
+      return;
+    }
+
+    for (let counter = 0; counter < 100; counter++) {
+      try {
+        const node = await parent.createFile(
+          counter === 0 ? "Untitled.md" : `Untitled (${counter}).md`
+        );
+        await handleSetSelectedFile(node || null);
+        showStatus("Created note");
+        return;
+      } catch {
+        // Try the next duplicate suffix.
+      }
+    }
+
+    showError("Could not create a new note because too many files conflict.");
+  }, [getCommandTargetDirectory, handleSetSelectedFile, openWorkspace, showError, showStatus]);
+
+  const createFolder = useCallback(async () => {
+    const parent = getCommandTargetDirectory();
+    if (!parent) {
+      await openWorkspace();
+      return;
+    }
+
+    for (let counter = 0; counter < 100; counter++) {
+      try {
+        const node = await parent.createFolder(
+          counter === 0 ? "Untitled Folder" : `Untitled Folder (${counter})`
+        );
+        await handleSetSelectedFile(node || null);
+        showStatus("Created folder");
+        return;
+      } catch {
+        // Try the next duplicate suffix.
+      }
+    }
+
+    showError("Could not create a new folder because too many folders conflict.");
+  }, [getCommandTargetDirectory, handleSetSelectedFile, openWorkspace, showError, showStatus]);
+
+  useEffect(() => {
+    if (!window.noted) return;
+
+    window.noted.settings.get<number>("sidebarWidth").then((storedWidth) => {
+      if (storedWidth && storedWidth >= minWidth && storedWidth <= maxWidth) {
+        setWidth(storedWidth);
+      }
+    });
+
+    window.noted.fs.openLastDirectory().then((directory) => {
+      if (!directory) return;
+      setSelectedDirectory(createDirectoryNodeFromElectron(directory));
+    });
+  }, [maxWidth, minWidth]);
+
+  useEffect(() => {
+    if (!window.noted) return;
+
+    return window.noted.menu.onAction(async (action) => {
+      if (typeof action === "object" && action.type === "open-workspace") {
+        if (!action.payload.tree) return;
+
+        const rootNode = createDirectoryNodeFromElectron(action.payload.tree);
+        setSelectedDirectory(rootNode);
+        setPanelIsOpen(true);
+        showStatus(`Opened ${rootNode.getName()}`);
+
+        if (action.payload.selectedPath) {
+          await handleSetSelectedFile(
+            rootNode.findNodeByElectronPath(action.payload.selectedPath)
+          );
+        } else {
+          setSelectedFile(null);
+        }
+
+        return;
+      }
+
+      if (action === "open-folder") openWorkspace();
+      if (action === "new-note") createNote();
+      if (action === "new-folder") createFolder();
+      if (action === "toggle-sidebar") setPanelIsOpen((isOpen) => !isOpen);
+    });
+  }, [createFolder, createNote, handleSetSelectedFile, openWorkspace, showStatus]);
 
   return (
     <SidebarContext.Provider
@@ -35,12 +198,19 @@ export const EditorPage: React.FC = () => {
         panelIsOpen: panelIsOpen,
       }}
     >
-      <div className="EditorPage flex h-dvh w-full overflow-hidden">
+      {isElectron && (
+        <div className="app-drag-region fixed left-0 right-0 top-0 z-50 h-8 bg-zinc-50" />
+      )}
+      <div
+        className={`EditorPage app-no-drag box-border flex h-dvh w-full overflow-hidden ${
+          isElectron ? "pt-8" : ""
+        }`}
+      >
         <ResizableSidebar
           minWidth={minWidth}
           maxWidth={maxWidth}
           width={width}
-          setWidth={setWidth}
+          setWidth={setWidthAndPersist}
           hidden={!panelIsOpen || !selectedDirectory}
           style={{ maxWidth: `${width}px` }}
         >
@@ -52,11 +222,11 @@ export const EditorPage: React.FC = () => {
             hidden={false}
             setPanelIsOpen={setPanelIsOpen}
             panelIsOpen={panelIsOpen}
+            onStatus={showStatus}
           />
         </ResizableSidebar>
         {!selectedDirectory && (
           <WorkspaceSelector 
-            selectedDirectory={selectedDirectory}
             setSelectedDirectory={setSelectedDirectory} />
         )}
         <main
@@ -69,11 +239,10 @@ export const EditorPage: React.FC = () => {
           ${panelIsOpen ? `-md:!max-w-full` : ""}
         `}
         >
-          {(!selectedDirectory || !selectedFile) && (
+          {(selectedDirectory && !selectedFile) && (
               <GettingStartedHelper
-                selectedFile={selectedFile}
-                selectedDirectory={selectedDirectory}
-                setSelectedDirectory={setSelectedDirectory}
+                onCreateNote={createNote}
+                onOpenWorkspace={openWorkspace}
               />
             )}
           <div
@@ -102,12 +271,12 @@ export const EditorPage: React.FC = () => {
           >
             {selectedFile?.isFile() && (
               <div
-                className="p-2 sticky top-0 z-10 bg-white border-b flex items-center
+                className="p-2 sticky top-0 z-10 bg-zinc-50 border-b border-zinc-200 flex items-center
               w-full
             "
               >
                 <div
-                  className="w-fit p-1 hover:bg-zinc-200 rounded  text-zinc-400 hover:text-zinc-500 cursor-pointer"
+                  className="h-8 w-8 flex items-center justify-center hover:bg-zinc-200 rounded text-zinc-400 hover:text-zinc-500 cursor-pointer transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.96]"
                   onClick={() => {
                     setPanelIsOpen(!panelIsOpen);
                   }}
@@ -149,6 +318,9 @@ export const EditorPage: React.FC = () => {
                     <span>{selectedFile.getFullPath().split("/").pop()}</span>
                   </div>
                 </div>
+                <div className="ml-auto pl-3 text-xs font-medium text-zinc-400 tabular-nums">
+                  {selectedFile.unsavedChanges ? "Saving..." : "Saved"}
+                </div>
               </div>
             )}
             <div className="w-full max-w-3xl mx-auto pt-12 flex flex-1 flex-col">
@@ -168,6 +340,11 @@ export const EditorPage: React.FC = () => {
             </div>
           </div>
         </main>
+        {statusMessage && (
+          <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded bg-zinc-950/90 px-3 py-1.5 text-sm font-medium text-white shadow-[0_12px_32px_-16px_rgba(0,0,0,0.8)]">
+            {statusMessage}
+          </div>
+        )}
       </div>
     </SidebarContext.Provider>
   );

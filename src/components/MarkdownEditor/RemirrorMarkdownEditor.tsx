@@ -51,7 +51,7 @@ interface ReactEditorProps
   theme?: UseThemeProps["theme"];
   persistMarkdown?: (markdown: string) => void;
   customUploadHandler?: (files: FileWithProgress[]) => DelayedImage[];
-  setSelectedFile: (file: DirectoryNode) => void;
+  setSelectedFile: (file: DirectoryNode | null) => void;
   selectedFile: DirectoryNode;
   shouldFocus?: boolean;
   setShouldFocus?: (shouldFocus: boolean) => void;

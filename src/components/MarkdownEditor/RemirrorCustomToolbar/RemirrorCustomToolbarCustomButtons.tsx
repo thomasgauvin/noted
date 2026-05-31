@@ -26,7 +26,7 @@ const RemirrorCustomToolbarCustomButton = ({
             onClick={onClick}
             style={{ fontWeight: active ? "bold" : undefined }}
             disabled={disabled}
-            className={`bg-white hover:bg-zinc-200 px-3 py-2 cursor-pointer
+            className={`bg-white hover:bg-zinc-200 h-9 min-w-9 px-2.5 cursor-pointer transition-[background-color,transform,opacity] duration-150 ease-out active:scale-[0.96]
               ${active ? "bg-zinc-100" : ""}
               ${disabled ? "cursor-not-allowed hover:bg-white opacity-20" : ""}
             `}
