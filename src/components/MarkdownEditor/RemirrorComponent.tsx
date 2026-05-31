@@ -97,6 +97,27 @@ export const RemirrorComponent = ({
             title: file.name, // You may adjust this based on your file naming requirements
           };
 
+          if (selectedFile.parent?.driveId && selectedFile.parent.driveClient) {
+            try {
+              const bytes = await file.arrayBuffer();
+              const imageFile = await selectedFile.parent.driveClient.createBinaryFile(
+                selectedFile.parent.driveId,
+                file.name,
+                bytes,
+                file.type || "application/octet-stream"
+              );
+              const driveBlob = await selectedFile.parent.driveClient.readBlob(imageFile.id);
+              const imageUrl = URL.createObjectURL(driveBlob);
+
+              imageAttributes.src = imageUrl;
+              selectedFile.replacedImages[imageUrl] = "./" + imageFile.name;
+            } catch (e) {
+              console.error(e);
+            }
+
+            return imageAttributes;
+          }
+
           if (selectedFile.parent?.electronPath) {
             try {
               const bytes = await file.arrayBuffer();

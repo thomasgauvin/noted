@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import DirectoryNode, { createDirectoryNode, createDirectoryNodeFromElectron } from "../../../models/DirectoryNode";
+import DirectoryNode, { createDirectoryNode, createDirectoryNodeFromElectron, createDirectoryNodeFromGoogleDrive } from "../../../models/DirectoryNode";
 import { Button } from "../../ui/Button";
 import * as Separator from '@radix-ui/react-separator';
+import { GoogleDriveClient } from "../../../services/GoogleDriveClient";
 
 export function WorkspaceSelector({
     setSelectedDirectory
@@ -9,6 +10,7 @@ export function WorkspaceSelector({
     setSelectedDirectory: (node: DirectoryNode | null) => void;
 }){
     const [isSupported, setIsSupported] = useState(false);
+    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
     const handleDirectorySelect = async () => {
         try {
@@ -46,6 +48,25 @@ export function WorkspaceSelector({
 
       setSelectedDirectory(emptyBrowserDirectory);
     }
+
+    const handleGoogleDriveSelect = async () => {
+      if (!googleClientId) return;
+
+      try {
+        const client = await GoogleDriveClient.authenticate(googleClientId);
+        const rootFolder = await client.getOrCreateRootFolder();
+        setSelectedDirectory(
+          await createDirectoryNodeFromGoogleDrive(client, rootFolder)
+        );
+      } catch (error) {
+        console.error("Error connecting Google Drive:", error);
+        if (window.noted) {
+          window.noted.dialog.showError("Could not connect Google Drive.");
+        } else {
+          alert("Could not connect Google Drive.");
+        }
+      }
+    };
 
     useEffect(() => {
         setIsSupported(Boolean(window.noted) || typeof window.showDirectoryPicker === 'function');
@@ -86,6 +107,16 @@ export function WorkspaceSelector({
                       className="rounded w-full "
                     >
                       Local folder
+                    </Button>
+                  </div>
+                  <div className="mt-2">
+                    <Button
+                      onClick={handleGoogleDriveSelect}
+                      className="rounded w-full hover:border-zinc-200 bg-zinc-100 hover:bg-zinc-200 text-zinc-900"
+                      disabled={!googleClientId}
+                      title={googleClientId ? undefined : "Set VITE_GOOGLE_CLIENT_ID to enable Google Drive"}
+                    >
+                      Google Drive
                     </Button>
                   </div>
                   <div className="mt-2">

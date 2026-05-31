@@ -1,3 +1,6 @@
+import type { GoogleDriveClient, GoogleDriveEntry } from "../services/GoogleDriveClient";
+import { isGoogleDriveFolder } from "../services/GoogleDriveClient";
+
 class DirectoryNode {
   id: string;
   name: string;
@@ -13,6 +16,9 @@ class DirectoryNode {
   frontmatter: string | null;
   electronPath?: string;
   electronKind?: "file" | "directory";
+  driveId?: string;
+  driveMimeType?: string;
+  driveClient?: GoogleDriveClient;
   hasLoadedFileContent: boolean;
   private saveQueue: Promise<void> = Promise.resolve();
 
@@ -31,7 +37,10 @@ class DirectoryNode {
     frontmatter?: string | null,
     electronPath?: string,
     electronKind?: "file" | "directory",
-    hasLoadedFileContent?: boolean
+    hasLoadedFileContent?: boolean,
+    driveId?: string,
+    driveMimeType?: string,
+    driveClient?: GoogleDriveClient
   ) {
     this.name = name;
     this.isExpanded = isExpanded;
@@ -47,6 +56,9 @@ class DirectoryNode {
     this.frontmatter = frontmatter || null;
     this.electronPath = electronPath;
     this.electronKind = electronKind;
+    this.driveId = driveId;
+    this.driveMimeType = driveMimeType;
+    this.driveClient = driveClient;
     this.hasLoadedFileContent = hasLoadedFileContent || false;
 
     this.sortChildrenAlphabetically();
@@ -60,6 +72,21 @@ class DirectoryNode {
     
 
     //move file or folder
+    if (this.driveId && this.parent?.driveId && newParent.driveId && this.driveClient) {
+      await this.driveClient.move(this.driveId, this.parent.driveId, newParent.driveId);
+      this.parent = newParent;
+      newParent.children.push(this);
+      newParent.sortChildrenAlphabetically();
+
+      if (oldParent) {
+        oldParent.children = oldParent.children.filter(
+          (child) => child.getId() !== this.getId()
+        );
+      }
+
+      return;
+    }
+
     if (this.electronPath && newParent.electronPath) {
       const newPath = await window.noted?.fs.move(
         this.electronPath,
@@ -239,6 +266,27 @@ class DirectoryNode {
         }
       }
 
+      if (this.driveId && this.driveClient) {
+        try {
+          const content = await this.driveClient.readTextFile(this.driveId);
+          const updatedMarkdownContent =
+            this.replaceRelativeLinksWithBlobURLs(content || "");
+
+          const {
+            markdownContent: markdownContentWithFrontmatterExtracted,
+            frontmatter,
+          } = this.extractFrontmatter(updatedMarkdownContent);
+
+          this.fileContent = markdownContentWithFrontmatterExtracted;
+          this.frontmatter = frontmatter;
+          this.hasLoadedFileContent = true;
+          return updatedMarkdownContent;
+        } catch (error) {
+          console.error("Error reading Google Drive file content:", error);
+          return null;
+        }
+      }
+
       if (this.fileHandle) {
         try {
           const file = await this.fileHandle.getFile();
@@ -305,6 +353,11 @@ class DirectoryNode {
           this.electronPath,
           fileContentWithFrontmatter || ""
         );
+      } else if (this.driveId && this.driveClient) {
+        await this.driveClient.writeTextFile(
+          this.driveId,
+          fileContentWithFrontmatter || ""
+        );
       } else if (this.fileHandle) {
         const writable = await this.fileHandle.createWritable();
         await writable.write(fileContentWithFrontmatter || "");
@@ -340,6 +393,29 @@ class DirectoryNode {
 
     let operatingParent = newParent || this.parent;
     let oldParent = this.parent;
+
+    if (this.driveId && operatingParent?.driveId && this.driveClient) {
+      const renamedFolder = await this.driveClient.rename(this.driveId, newFolderName);
+      const newFolderNode = await createDirectoryNodeFromGoogleDrive(
+        this.driveClient,
+        renamedFolder,
+        operatingParent
+      );
+
+      if (!newParent) {
+        operatingParent.children = operatingParent.children.map((child) =>
+          child.name === this.name ? newFolderNode : child
+        );
+      } else if (oldParent) {
+        oldParent.children = oldParent.children.filter(
+          (child) => child.name !== this.name
+        );
+        operatingParent.children.push(newFolderNode);
+      }
+
+      operatingParent.sortChildrenAlphabetically();
+      return;
+    }
 
     if (this.electronPath && operatingParent?.electronPath) {
       const renamedFolder = await window.noted?.fs.renameFolder(
@@ -457,6 +533,22 @@ class DirectoryNode {
 
     console.log("new file name:", newFileName);
 
+    if (this.driveId && this.parent && this.driveClient) {
+      const oldName = this.name;
+      const renamedFile = await this.driveClient.rename(this.driveId, newFileName);
+
+      this.name = renamedFile.name;
+      this.driveId = renamedFile.id;
+      this.driveMimeType = renamedFile.mimeType;
+
+      this.parent.children = this.parent.children.map((child) =>
+        child.name === oldName ? this : child
+      );
+
+      this.parent.sortChildrenAlphabetically();
+      return;
+    }
+
     if (this.electronPath && this.parent) {
       const oldName = this.name;
       const newPath = await window.noted?.fs.renameFile(this.electronPath, newFileName);
@@ -540,13 +632,16 @@ class DirectoryNode {
       this.frontmatter,
       this.electronPath,
       this.electronKind,
-      this.hasLoadedFileContent
+      this.hasLoadedFileContent,
+      this.driveId,
+      this.driveMimeType,
+      this.driveClient
     );
   }
 
   // Helper method to check if the node represents a directory
   isDirectory(): boolean {
-    return !!this.directoryHandle || this.electronKind === "directory";
+    return !!this.directoryHandle || this.electronKind === "directory" || (this.driveMimeType ? isGoogleDriveFolder(this.driveMimeType) : false);
   }
 
   isFile(): boolean {
@@ -722,7 +817,9 @@ class DirectoryNode {
     }
 
     //if this is a file, delete it, use removeEntry on the parent
-    if (this.electronPath) {
+    if (this.driveId && this.driveClient) {
+      await this.driveClient.delete(this.driveId);
+    } else if (this.electronPath) {
       await window.noted?.fs.delete(this.electronPath);
     } else if (this.fileHandle) {
       await this.parent?.directoryHandle?.removeEntry(this.fileHandle.name);
@@ -761,6 +858,22 @@ class DirectoryNode {
   }
 
   async createFile(fileName: string): Promise<DirectoryNode | undefined> {
+    if (this.driveId && this.driveClient) {
+      if (this.children.some((child) => child.name === fileName)) {
+        throw new Error("File already exists");
+      }
+
+      const newFile = await this.driveClient.createTextFile(this.driveId, fileName);
+      const newFileNode = await createDirectoryNodeFromGoogleDrive(
+        this.driveClient,
+        newFile,
+        this
+      );
+      this.children.push(newFileNode);
+      this.sortChildrenAlphabetically();
+      return newFileNode;
+    }
+
     if (this.electronPath) {
       const newFile = await window.noted?.fs.createFile(this.electronPath, fileName);
       if (!newFile) throw new Error("Could not create file");
@@ -822,6 +935,22 @@ class DirectoryNode {
 
   async createFolder(folderName: string): Promise<DirectoryNode | undefined> {
     console.log("in create folder");
+    if (this.driveId && this.driveClient) {
+      if (this.children.some((child) => child.name === folderName)) {
+        throw new Error("Folder already exists");
+      }
+
+      const newFolder = await this.driveClient.createFolder(this.driveId, folderName);
+      const newFolderNode = await createDirectoryNodeFromGoogleDrive(
+        this.driveClient,
+        newFolder,
+        this
+      );
+      this.children.push(newFolderNode);
+      this.sortChildrenAlphabetically();
+      return newFolderNode;
+    }
+
     if (this.electronPath) {
       const newFolder = await window.noted?.fs.createFolder(
         this.electronPath,
@@ -1023,6 +1152,51 @@ export const createDirectoryNodeFromElectron = (
     createDirectoryNodeFromElectron(child, directoryNode)
   );
   directoryNode.sortChildrenAlphabetically();
+
+  return directoryNode;
+};
+
+export const createDirectoryNodeFromGoogleDrive = async (
+  client: GoogleDriveClient,
+  entry: GoogleDriveEntry,
+  parent?: DirectoryNode
+): Promise<DirectoryNode> => {
+  let blobUrl: string | undefined;
+  if (entry.mimeType.startsWith("image/")) {
+    const blob = await client.readBlob(entry.id);
+    blobUrl = URL.createObjectURL(blob);
+  }
+
+  const directoryNode = new DirectoryNode(
+    entry.name,
+    false,
+    [],
+    undefined,
+    undefined,
+    parent,
+    undefined,
+    undefined,
+    undefined,
+    blobUrl,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    entry.id,
+    entry.mimeType,
+    client
+  );
+
+  if (isGoogleDriveFolder(entry.mimeType)) {
+    const children = await client.listChildren(entry.id);
+    directoryNode.children = await Promise.all(
+      children.map((child) =>
+        createDirectoryNodeFromGoogleDrive(client, child, directoryNode)
+      )
+    );
+    directoryNode.sortChildrenAlphabetically();
+  }
 
   return directoryNode;
 };

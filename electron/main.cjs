@@ -1,5 +1,7 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, shell, net } = require("electron");
+const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
+const http = require("node:http");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -538,3 +540,76 @@ ipcMain.handle("settings:set", async (_event, key, value) => {
   settings[key] = value;
   await saveSettings();
 });
+
+ipcMain.handle("google:authenticate", async (_event, clientId) => {
+  const verifier = base64Url(crypto.randomBytes(32));
+  const challenge = base64Url(crypto.createHash("sha256").update(verifier).digest());
+  const state = base64Url(crypto.randomBytes(16));
+  const server = http.createServer();
+
+  const accessToken = await new Promise((resolve, reject) => {
+    server.on("request", async (request, response) => {
+      try {
+        const requestUrl = new URL(request.url, "http://127.0.0.1");
+        const code = requestUrl.searchParams.get("code");
+        const returnedState = requestUrl.searchParams.get("state");
+
+        if (!code || returnedState !== state) {
+          response.writeHead(400);
+          response.end("Google Drive authorization failed.");
+          reject(new Error("Google Drive authorization failed"));
+          return;
+        }
+
+        const redirectUri = `http://127.0.0.1:${server.address().port}`;
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: clientId,
+            code,
+            code_verifier: verifier,
+            grant_type: "authorization_code",
+            redirect_uri: redirectUri,
+          }),
+        });
+
+        if (!tokenResponse.ok) {
+          throw new Error(await tokenResponse.text());
+        }
+
+        const token = await tokenResponse.json();
+        response.writeHead(200, { "Content-Type": "text/html" });
+        response.end("<p>Google Drive connected. You can close this window.</p>");
+        resolve(token.access_token);
+      } catch (error) {
+        reject(error);
+      } finally {
+        server.close();
+      }
+    });
+
+    server.listen(0, "127.0.0.1", () => {
+      const redirectUri = `http://127.0.0.1:${server.address().port}`;
+      const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      authUrl.searchParams.set("client_id", clientId);
+      authUrl.searchParams.set("redirect_uri", redirectUri);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("scope", "https://www.googleapis.com/auth/drive.file");
+      authUrl.searchParams.set("code_challenge", challenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("state", state);
+      shell.openExternal(authUrl.toString());
+    });
+  });
+
+  return accessToken;
+});
+
+function base64Url(buffer) {
+  return buffer
+    .toString("base64")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+}
