@@ -91,10 +91,10 @@ export function WorkspaceSelector({
 
               <div>
                 <h3 className="font-semibold leading-none tracking-tight">
-                  Save location
+                  Open workspace
                 </h3>
                 <p className="text-sm text-muted-foreground">
-                  Select a location to save your notes
+                  Choose where your notes should live.
                 </p>
               </div>
             </div>
@@ -106,7 +106,7 @@ export function WorkspaceSelector({
                       onClick={handleDirectorySelect}
                       className="rounded w-full "
                     >
-                      Local folder
+                      Local workspace
                     </Button>
                   </div>
                   <div className="mt-2">

@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("noted", {
   settings: {
     get: (key) => ipcRenderer.invoke("settings:get", key),
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
+    delete: (key) => ipcRenderer.invoke("settings:delete", key),
   },
   google: {
     authenticate: (clientId) => ipcRenderer.invoke("google:authenticate", clientId),

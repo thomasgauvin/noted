@@ -95,6 +95,16 @@ export const EditorPage: React.FC = () => {
     }
   }, [showError, showStatus]);
 
+  const closeWorkspace = useCallback(async () => {
+    selectionSequence.current += 1;
+    setSelectedFile(null);
+    setSelectedDirectory(null);
+    setPanelIsOpen(true);
+    showStatus("Closed workspace");
+
+    await window.noted?.settings.delete("lastWorkspacePath");
+  }, [showStatus]);
+
   const getCommandTargetDirectory = useCallback(() => {
     if (selectedFile?.isDirectory()) return selectedFile;
     return selectedFile?.parent || selectedDirectory;
@@ -188,8 +198,9 @@ export const EditorPage: React.FC = () => {
       if (action === "new-note") createNote();
       if (action === "new-folder") createFolder();
       if (action === "toggle-sidebar") setPanelIsOpen((isOpen) => !isOpen);
+      if (action === "close-workspace") closeWorkspace();
     });
-  }, [createFolder, createNote, handleSetSelectedFile, openWorkspace, showStatus]);
+  }, [closeWorkspace, createFolder, createNote, handleSetSelectedFile, openWorkspace, showStatus]);
 
   return (
     <SidebarContext.Provider

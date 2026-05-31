@@ -86,7 +86,7 @@ function createApplicationMenu() {
       label: "File",
       submenu: [
         {
-          label: "Open Folder...",
+          label: "Open Workspace...",
           accelerator: "CmdOrCtrl+O",
           click: () => sendMenuAction("open-folder"),
         },
@@ -110,6 +110,11 @@ function createApplicationMenu() {
                 },
               ]
             : [{ label: "No Recent Workspaces", enabled: false }],
+        },
+        {
+          label: "Close Workspace",
+          accelerator: "Shift+CmdOrCtrl+W",
+          click: () => sendMenuAction("close-workspace"),
         },
         { type: "separator" },
         {
@@ -539,6 +544,12 @@ ipcMain.handle("settings:get", async (_event, key) => settings[key]);
 ipcMain.handle("settings:set", async (_event, key, value) => {
   settings[key] = value;
   await saveSettings();
+});
+
+ipcMain.handle("settings:delete", async (_event, key) => {
+  delete settings[key];
+  await saveSettings();
+  createApplicationMenu();
 });
 
 ipcMain.handle("google:authenticate", async (_event, clientId) => {

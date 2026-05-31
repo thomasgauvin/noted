@@ -14,6 +14,7 @@ type NotedMenuAction =
   | "new-note"
   | "new-folder"
   | "toggle-sidebar"
+  | "close-workspace"
   | {
       type: "open-workspace";
       payload: {
@@ -63,6 +64,7 @@ interface Window {
     settings: {
       get: <T>(key: string) => Promise<T | undefined>;
       set: (key: string, value: unknown) => Promise<void>;
+      delete: (key: string) => Promise<void>;
     };
     google: {
       authenticate: (clientId: string) => Promise<string>;
